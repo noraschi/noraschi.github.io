@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" style="color-scheme:light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,12 +11,6 @@
   --ok:#16a34a;--okbg:#dcfce7;--bad:#dc2626;--badbg:#fee2e2;--rev:#b45309;--revbg:#fef3c7;
   --cp:#eef6f1;--cpb:#1f7a52;--teot:#fff4e5;--teotb:#b45309;--img:#eef3fb;--imgb:#1f5fa8;
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#0f141a;--paper:#171d25;--ink:#e6eaf0;--mut:#9aa4b2;--line:#2b3441;
-  --blue:#6aa6ec;--green:#4fbf8a;--orange:#f0a44b;--red:#f07272;--slate:#94a3b8;
-  --okbg:#12361f;--badbg:#3d1717;--revbg:#3a2c0e;
-  --cp:#14271d;--teot:#2e2210;--img:#14223a;
-}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:70px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -36,8 +30,12 @@ button,select,input,textarea{font:inherit;color:inherit}
 /* layout */
 #wrap{display:flex;gap:0;min-height:calc(100vh - 52px)}
 #editor{display:none;width:42%;border-right:1px solid var(--line);background:var(--paper);position:sticky;top:52px;height:calc(100vh - 52px)}
-#editor textarea{width:100%;height:100%;border:0;resize:none;padding:14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:transparent;outline:none}
-body.editing #editor{display:block}
+#edhead{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+#edhead button{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:4px 10px;cursor:pointer;font-size:13px}
+#edhead button:hover{border-color:var(--blue)}
+#editor{display:none;flex-direction:column}
+body.editing #editor{display:flex}
+#editor textarea{width:100%;flex:1;border:0;resize:none;padding:14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:transparent;outline:none}
 #doc{flex:1;min-width:0;max-width:900px;margin:0 auto;padding:22px 18px 120px}
 /* vazio */
 #empty{max-width:640px;margin:60px auto;text-align:center;color:var(--mut)}
@@ -140,7 +138,7 @@ input.gap.rev{background:var(--revbg);border-color:var(--rev);color:var(--rev)}
   <div id="prog"></div>
 </div>
 <div id="wrap">
-  <div id="editor"><textarea id="src" spellcheck="false" placeholder="Cole aqui o texto da aula..."></textarea></div>
+  <div id="editor"><div id="edhead"><b>Texto da aula</b><button id="bHide" title="Ocultar o texto (E)">Ocultar texto</button></div><textarea id="src" spellcheck="false" placeholder="Cole aqui o texto da aula..."></textarea></div>
   <main id="doc"></main>
 </div>
 <div id="help">
@@ -148,7 +146,7 @@ input.gap.rev{background:var(--revbg);border-color:var(--rev);color:var(--rev)}
   <kbd>→</kbd> / <kbd>←</kbd> próxima / anterior lacuna (dentro da lacuna, no fim ou no começo do texto)<br>
   <kbd>↓</kbd> / <kbd>↑</kbd> ou <kbd>Enter</kbd> próxima / anterior lacuna<br>
   <kbd>Shift</kbd>+<kbd>Enter</kbd> revelar a resposta da lacuna<br>
-  <kbd>Esc</kbd> sair da lacuna · <kbd>E</kbd> editar texto · <kbd>?</kbd> esta ajuda<br>
+  <kbd>Esc</kbd> sair da lacuna ou ocultar o texto · <kbd>E</kbd> mostrar/ocultar texto · <kbd>?</kbd> esta ajuda<br>
   <kbd>J</kbd> / <kbd>K</kbd> próximo / anterior bloco<br><br>
   Verde = certo · vermelho = errado (ao sair) · amarelo = revelada.
 </div>
@@ -340,7 +338,7 @@ function showEmpty(){gaps=[];$('#ttl').textContent='Guias de Aula';$('#score').t
   <button id="bPaste" style="padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer">Colar texto da aula</button></div>
   <div id="lib">${ids.length?'<b>Aulas salvas neste navegador</b>':''}${ids.map(id=>`<div class="item" data-id="${esc(id)}"><span>${esc(lib[id].titulo)}</span><small>${new Date(lib[id].data).toLocaleDateString('pt-BR')}</small><button data-del="${esc(id)}" title="Remover">remover</button></div>`).join('')}</div>
   <div id="repo"></div></div>`;
-  $('#bPaste').onclick=()=>{cur=null;$('#src').value='';document.body.classList.add('editing');$('#src').focus()};
+  $('#bPaste').onclick=()=>{cur=null;$('#src').value='';document.body.classList.add('editing');syncEditBtn();$('#src').focus()};
   $('#lib').onclick=e=>{const d=e.target.dataset.del;if(d){if(confirm('Remover esta aula e as respostas salvas?')){delete lib[d];saveLib();localStorage.removeItem('resp:'+d);localStorage.removeItem('done:'+d);showEmpty()}return}
     const it=e.target.closest('.item');if(it)openAula(it.dataset.id)};
   loadRepoIndex();fillLibSel()}
@@ -358,12 +356,14 @@ addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('d
 
 /* editor */
 let tmr=null;
+$('#src').addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('editing');syncEditBtn()}});
 $('#src').addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(()=>{const t=$('#src').value;
   if(!cur){if(!t.trim())return;cur=addAula(t,'Aula colada');LS.set('atual',cur)}
   else{lib[cur].texto=t;lib[cur].data=Date.now();saveLib()}
   const y=scrollY;render();scrollTo(0,y)},450)});
-function toggleEdit(){document.body.classList.toggle('editing');if(document.body.classList.contains('editing')){$('#src').value=cur&&lib[cur]?lib[cur].texto:$('#src').value;$('#src').focus()}}
-$('#bEdit').onclick=toggleEdit;
+function syncEditBtn(){const on=document.body.classList.contains('editing');$('#bEdit').textContent=on?'Ocultar texto':'Editar'}
+function toggleEdit(){document.body.classList.toggle('editing');syncEditBtn();if(document.body.classList.contains('editing')){$('#src').value=cur&&lib[cur]?lib[cur].texto:$('#src').value;$('#src').focus()}}
+$('#bEdit').onclick=toggleEdit;$('#bHide').onclick=()=>{document.body.classList.remove('editing');syncEditBtn()};
 
 /* botões */
 function syncAuto(){$('#bAuto').textContent='Avançar: '+(auto?'sim':'não')}
